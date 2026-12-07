@@ -11,8 +11,14 @@ const CreateJob = () => {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
-  const [loading, setLoading] = useState(isEditing);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [hasCompany, setHasCompany] = useState(true);
+  const [companyInfo, setCompanyInfo] = useState({
+    name: '',
+    industry: '',
+    location: '',
+  });
 
   const [formData, setFormData] = useState({
     title: '',
@@ -30,33 +36,47 @@ const CreateJob = () => {
   });
 
   useEffect(() => {
-    if (!isEditing) return;
-    const loadJob = async () => {
+    const loadInitialData = async () => {
       try {
-        const { data } = await api.get(`/jobs/${id}`);
-        const j = data.job;
-        setFormData({
-          title: j.title || '',
-          description: j.description || '',
-          skills: (j.skills || []).join(', '),
-          location: j.location || '',
-          jobType: j.jobType || 'Full-time',
-          salary: j.salary || '',
-          minCgpa: j.minCgpa ?? 0,
-          eligibleBranches: j.eligibleBranches || [],
-          eligibleGraduationYears: j.eligibleGraduationYears || [],
-          maxBacklogs: j.maxBacklogs ?? 0,
-          openings: j.openings ?? 1,
-          deadline: j.deadline ? new Date(j.deadline).toISOString().split('T')[0] : '',
-        });
+        const companyRes = await api.get('/company/me');
+        const existingCompany = companyRes.data?.company;
+        setHasCompany(Boolean(existingCompany));
+        if (existingCompany) {
+          setCompanyInfo({
+            name: existingCompany.name || '',
+            industry: existingCompany.industry || '',
+            location: existingCompany.location || '',
+          });
+        }
+
+        if (isEditing) {
+          const { data } = await api.get(`/jobs/${id}`);
+          const j = data.job;
+          setFormData({
+            title: j.title || '',
+            description: j.description || '',
+            skills: (j.skills || []).join(', '),
+            location: j.location || '',
+            jobType: j.jobType || 'Full-time',
+            salary: j.salary || '',
+            minCgpa: j.minCgpa ?? 0,
+            eligibleBranches: j.eligibleBranches || [],
+            eligibleGraduationYears: j.eligibleGraduationYears || [],
+            maxBacklogs: j.maxBacklogs ?? 0,
+            openings: j.openings ?? 1,
+            deadline: j.deadline ? new Date(j.deadline).toISOString().split('T')[0] : '',
+          });
+        }
       } catch (error) {
-        showToast(error.response?.data?.message || 'Unable to load job posting.', 'error');
-        navigate('/recruiter/jobs');
+        showToast(error.response?.data?.message || 'Unable to load job form.', 'error');
+        if (isEditing) {
+          navigate('/recruiter/jobs');
+        }
       } finally {
         setLoading(false);
       }
     };
-    loadJob();
+    loadInitialData();
   }, [id, isEditing, navigate, showToast]);
 
   const handleChange = (e) => {
@@ -75,20 +95,50 @@ const CreateJob = () => {
     });
   };
 
+  const todayDateStr = new Date().toISOString().split('T')[0];
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.title.trim() || !formData.description.trim() || !formData.location.trim() || !formData.salary.trim() || !formData.deadline) {
+
+    if (!hasCompany && !companyInfo.name.trim()) {
+      showToast('Please enter your Company Name before publishing a job.', 'error');
+      return;
+    }
+
+    if (
+      !formData.title.trim() ||
+      !formData.description.trim() ||
+      !formData.location.trim() ||
+      !formData.salary.trim() ||
+      !formData.deadline
+    ) {
       showToast('Please fill in all required job fields.', 'error');
+      return;
+    }
+
+    const cgpaVal = Number(formData.minCgpa);
+    if (Number.isNaN(cgpaVal) || cgpaVal < 0 || cgpaVal > 10) {
+      showToast('Minimum CGPA must be between 0 and 10.', 'error');
       return;
     }
 
     setSubmitting(true);
     try {
+      // Smoothly auto-save company profile first if the recruiter has not created one yet
+      if (!hasCompany) {
+        await api.put('/company/me', {
+          name: companyInfo.name.trim(),
+          industry: companyInfo.industry.trim(),
+          location: companyInfo.location.trim() || formData.location.trim(),
+        });
+        setHasCompany(true);
+      }
+
       const payload = {
         ...formData,
-        minCgpa: Number(formData.minCgpa),
-        maxBacklogs: Number(formData.maxBacklogs),
-        openings: Number(formData.openings),
+        minCgpa: cgpaVal,
+        maxBacklogs: Number(formData.maxBacklogs || 0),
+        openings: Number(formData.openings || 1),
       };
 
       if (isEditing) {
@@ -121,6 +171,53 @@ const CreateJob = () => {
       </div>
 
       <form className="card" style={{ maxWidth: '880px' }} onSubmit={handleSubmit}>
+        {!hasCompany && (
+          <div
+            style={{
+              padding: '1rem',
+              marginBottom: '1.25rem',
+              background: 'var(--blue-50)',
+              border: '1px solid var(--blue-100)',
+              borderRadius: 'var(--radius-md)',
+            }}
+          >
+            <strong style={{ color: 'var(--navy-900)', display: 'block', marginBottom: '0.25rem' }}>
+              Quick Company Setup
+            </strong>
+            <p style={{ margin: '0 0 0.85rem', fontSize: '0.88rem', color: 'var(--slate-600)' }}>
+              Your company profile isn&apos;t set up yet. Enter your organization details below and
+              we&apos;ll save your company profile automatically when you publish this job.
+            </p>
+            <div className="form-grid-2">
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="quick-comp-name" className="form-label">
+                  Company Name *
+                </label>
+                <input
+                  id="quick-comp-name"
+                  className="form-control"
+                  placeholder="e.g. Acme Technologies"
+                  value={companyInfo.name}
+                  onChange={(e) => setCompanyInfo((p) => ({ ...p, name: e.target.value }))}
+                  required={!hasCompany}
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="quick-comp-industry" className="form-label">
+                  Industry (Optional)
+                </label>
+                <input
+                  id="quick-comp-industry"
+                  className="form-control"
+                  placeholder="e.g. Software & Cloud"
+                  value={companyInfo.industry}
+                  onChange={(e) => setCompanyInfo((p) => ({ ...p, industry: e.target.value }))}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="form-grid-2">
           <div className="form-group">
             <label htmlFor="job-title" className="form-label">
@@ -276,6 +373,7 @@ const CreateJob = () => {
               id="job-deadline"
               name="deadline"
               type="date"
+              min={!isEditing ? todayDateStr : undefined}
               className="form-control"
               value={formData.deadline}
               onChange={handleChange}

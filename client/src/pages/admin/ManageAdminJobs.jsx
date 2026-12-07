@@ -3,11 +3,13 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import EmptyState from '../../components/EmptyState';
 import Loader from '../../components/Loader';
 import StatusBadge from '../../components/StatusBadge';
+import { useSocket } from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 import { formatDate } from '../../utils/constants';
 
 const ManageAdminJobs = () => {
+  const { socket } = useSocket();
   const { showToast } = useToast();
   const [jobs, setJobs] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
@@ -33,6 +35,15 @@ const ManageAdminJobs = () => {
   useEffect(() => {
     loadJobs();
   }, [loadJobs]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const handleRefresh = () => loadJobs();
+    socket.on('admin:jobs-updated', handleRefresh);
+    return () => {
+      socket.off('admin:jobs-updated', handleRefresh);
+    };
+  }, [socket, loadJobs]);
 
   const handleApproval = async (jobId, approvalStatus, reason = '') => {
     setProcessing(true);

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import EmptyState from '../../components/EmptyState';
 import Loader from '../../components/Loader';
 import StatusBadge from '../../components/StatusBadge';
+import { useSocket } from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 import { formatDate } from '../../utils/constants';
@@ -16,23 +17,36 @@ const PIPELINE_STEPS = [
 ];
 
 const MyApplications = () => {
+  const { socket } = useSocket();
   const { showToast } = useToast();
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const fetchApps = async () => {
-      try {
-        const { data } = await api.get('/applications/mine');
-        setApplications(data.applications || []);
-      } catch (error) {
-        showToast(error.response?.data?.message || 'Failed to load applications.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchApps();
+  const fetchApps = useCallback(async () => {
+    try {
+      const { data } = await api.get('/applications/mine');
+      setApplications(data.applications || []);
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Failed to load applications.', 'error');
+    } finally {
+      setLoading(false);
+    }
   }, [showToast]);
+
+  useEffect(() => {
+    fetchApps();
+  }, [fetchApps]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const handleRefresh = () => fetchApps();
+    socket.on('applications:updated', handleRefresh);
+    socket.on('interviews:updated', handleRefresh);
+    return () => {
+      socket.off('applications:updated', handleRefresh);
+      socket.off('interviews:updated', handleRefresh);
+    };
+  }, [socket, fetchApps]);
 
   if (loading) return <Loader text="Loading your applications..." />;
 

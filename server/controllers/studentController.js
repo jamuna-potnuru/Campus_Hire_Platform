@@ -197,7 +197,9 @@ const getStudentDashboard = async (req, res, next) => {
         .populate('company', 'name')
         .sort({ scheduledDate: 1 })
         .limit(5),
-      Job.find({ approvalStatus: 'approved', isActive: true }),
+      Job.find({ approvalStatus: 'approved', isActive: true })
+        .populate('company', 'name industry location isVerified')
+        .sort({ createdAt: -1 }),
       Notification.countDocuments({ recipient: req.user._id, isRead: false }),
     ]);
 
@@ -210,16 +212,26 @@ const getStudentDashboard = async (req, res, next) => {
       Rejected: 0,
     };
 
+    const appliedMap = new Map();
     applications.forEach((app) => {
       if (statusCounts[app.status] !== undefined) {
         statusCounts[app.status] += 1;
       }
+      if (app.job?._id) {
+        appliedMap.set(String(app.job._id), app.status);
+      }
     });
 
     let eligibleJobsCount = 0;
-    approvedJobs.forEach((job) => {
-      const result = checkEligibility(profile, job);
-      if (result.isEligible) eligibleJobsCount += 1;
+    const openJobs = approvedJobs.map((job) => {
+      const eligibility = checkEligibility(profile, job);
+      if (eligibility.isEligible) eligibleJobsCount += 1;
+      return {
+        ...job.toObject(),
+        eligibility,
+        hasApplied: appliedMap.has(String(job._id)),
+        applicationStatus: appliedMap.get(String(job._id)) || null,
+      };
     });
 
     const profileCompleted = Boolean(
@@ -240,6 +252,7 @@ const getStudentDashboard = async (req, res, next) => {
         hasResume: Boolean(profile.resumeUrl),
       },
       statusBreakdown: statusCounts,
+      openJobs,
       recentApplications: applications.slice(0, 5),
       upcomingInterviews: interviews,
     });

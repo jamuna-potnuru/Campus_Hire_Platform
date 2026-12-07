@@ -1,6 +1,7 @@
 const Interview = require('../models/Interview');
 const Application = require('../models/Application');
 const { createNotification } = require('../utils/notificationHelper');
+const { emitToUser } = require('../utils/socketManager');
 
 const scheduleInterview = async (req, res, next) => {
   try {
@@ -84,6 +85,9 @@ const scheduleInterview = async (req, res, next) => {
       type: 'interview',
       link: '/student/interviews',
     });
+
+    emitToUser(application.student, 'interviews:updated', { interviewId: interview._id });
+    emitToUser(application.student, 'applications:updated', { applicationId: application._id });
 
     const populated = await Interview.findById(interview._id)
       .populate('student', 'name email')
@@ -173,6 +177,8 @@ const updateInterview = async (req, res, next) => {
       type: 'interview',
       link: '/student/interviews',
     });
+
+    emitToUser(interview.student, 'interviews:updated', { interviewId: interview._id });
 
     return res.status(200).json({
       success: true,

@@ -6,6 +6,7 @@ const Application = require('../models/Application');
 const Interview = require('../models/Interview');
 const Notification = require('../models/Notification');
 const { createNotification } = require('../utils/notificationHelper');
+const { emitToRole, emitToUser } = require('../utils/socketManager');
 
 const getAdminDashboard = async (_req, res, next) => {
   try {
@@ -321,6 +322,21 @@ const updateJobApproval = async (req, res, next) => {
       link: '/recruiter/jobs',
     });
 
+    emitToRole('student', 'jobs:updated', {
+      action: approvalStatus,
+      jobId: job._id,
+      title: job.title,
+      companyName: job.company?.name || '',
+    });
+    emitToUser(job.recruiter, 'recruiter:jobs-updated', {
+      action: approvalStatus,
+      jobId: job._id,
+    });
+    emitToRole('admin', 'admin:jobs-updated', {
+      action: approvalStatus,
+      jobId: job._id,
+    });
+
     return res.status(200).json({
       success: true,
       message: `Job "${job.title}" marked as ${approvalStatus}.`,
@@ -346,6 +362,10 @@ const adminDeleteJob = async (req, res, next) => {
       Application.deleteMany({ job: job._id }),
       Job.findByIdAndDelete(job._id),
     ]);
+
+    emitToRole('student', 'jobs:updated', { action: 'deleted', jobId: req.params.id });
+    emitToUser(job.recruiter, 'recruiter:jobs-updated', { action: 'deleted', jobId: req.params.id });
+    emitToRole('admin', 'admin:jobs-updated', { action: 'deleted', jobId: req.params.id });
 
     return res.status(200).json({
       success: true,
@@ -484,7 +504,7 @@ const broadcastNotification = async (req, res, next) => {
       });
     }
 
-    await Notification.insertMany(
+    const inserted = await Notification.insertMany(
       recipients.map((u) => ({
         recipient: u._id,
         title: String(title).trim(),
@@ -493,6 +513,8 @@ const broadcastNotification = async (req, res, next) => {
         link: u.role === 'student' ? '/student/notifications' : '/recruiter/notifications',
       }))
     );
+
+    inserted.forEach((doc) => emitToUser(doc.recipient, 'notification:new', doc));
 
     return res.status(201).json({
       success: true,

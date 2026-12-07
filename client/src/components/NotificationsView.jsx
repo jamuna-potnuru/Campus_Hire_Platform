@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import EmptyState from './EmptyState';
 import Loader from './Loader';
+import { useSocket } from '../context/SocketContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 import { formatDate } from '../utils/constants';
 
 const NotificationsView = ({ heading = 'Notifications' }) => {
+  const { socket } = useSocket();
   const { showToast } = useToast();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -27,6 +29,18 @@ const NotificationsView = ({ heading = 'Notifications' }) => {
   useEffect(() => {
     fetchNotifications();
   }, [fetchNotifications]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const handleNew = (notif) => {
+      setNotifications((prev) => [notif, ...prev]);
+      setUnreadCount((prev) => prev + 1);
+    };
+    socket.on('notification:new', handleNew);
+    return () => {
+      socket.off('notification:new', handleNew);
+    };
+  }, [socket]);
 
   const handleMarkRead = async (id) => {
     try {

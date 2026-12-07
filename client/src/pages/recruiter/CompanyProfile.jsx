@@ -83,7 +83,7 @@ const CompanyProfile = () => {
               id="comp-name"
               name="name"
               className="form-control"
-              placeholder="TechNova Systems"
+              placeholder="e.g. Acme Technologies"
               value={formData.name}
               onChange={handleChange}
               required

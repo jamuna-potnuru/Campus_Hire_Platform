@@ -105,11 +105,10 @@ npm install
 ```
 *(On Windows PowerShell with script execution restricted, use `npm.cmd` instead of `npm`.)*
 
-### 3. Seed Admin & Sample Data
+### 3. Seed Initial Admin Account
 ```bash
 cd server
-npm run seed:admin   # Seeds only the initial admin user
-npm run seed:data    # Seeds admin, sample students, recruiters, companies, jobs, applications, interviews & notifications
+npm run seed:admin   # Seeds only the initial admin user from server/.env
 ```
 
 ### 4. Start Development Servers
@@ -126,18 +125,6 @@ npm run dev
 ```
 
 Open `http://localhost:5173` in your browser.
-
----
-
-## Seeded Demo Credentials
-
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| **Admin** | `admin@campushire.edu` | `Admin@123456` |
-| **Student** | `aarav.sharma@campushire.edu` | `Student@123` |
-| **Student** | `priya.patel@campushire.edu` | `Student@123` |
-| **Recruiter** | `hr@technova.com` | `Recruiter@123` |
-| **Recruiter** | `talent@finbridge.io` | `Recruiter@123` |
 
 ---
 

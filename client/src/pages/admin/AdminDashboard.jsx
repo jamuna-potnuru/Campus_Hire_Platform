@@ -1,29 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Loader from '../../components/Loader';
 import StatusBadge from '../../components/StatusBadge';
+import { useSocket } from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 import { formatDate } from '../../utils/constants';
 
 const AdminDashboard = () => {
+  const { socket } = useSocket();
   const { showToast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const loadDashboard = async () => {
-      try {
-        const res = await api.get('/admin/dashboard');
-        setData(res.data);
-      } catch (error) {
-        showToast(error.response?.data?.message || 'Failed to load admin dashboard.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadDashboard();
+  const loadDashboard = useCallback(async () => {
+    try {
+      const res = await api.get('/admin/dashboard');
+      setData(res.data);
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Failed to load admin dashboard.', 'error');
+    } finally {
+      setLoading(false);
+    }
   }, [showToast]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const handleRefresh = () => loadDashboard();
+    socket.on('admin:jobs-updated', handleRefresh);
+    socket.on('admin:dashboard-updated', handleRefresh);
+    return () => {
+      socket.off('admin:jobs-updated', handleRefresh);
+      socket.off('admin:dashboard-updated', handleRefresh);
+    };
+  }, [socket, loadDashboard]);
 
   if (loading) return <Loader text="Loading placement command center..." />;
 

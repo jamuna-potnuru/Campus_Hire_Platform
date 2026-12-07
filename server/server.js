@@ -1,3 +1,4 @@
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -5,6 +6,8 @@ const morgan = require('morgan');
 const dotenv = require('dotenv');
 
 const connectDB = require('./config/db');
+const { initSocket } = require('./utils/socketManager');
+const { startExternalJobsScheduler } = require('./services/externalJobsService');
 const authRoutes = require('./routes/authRoutes');
 const studentRoutes = require('./routes/studentRoutes');
 const companyRoutes = require('./routes/companyRoutes');
@@ -58,8 +61,11 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
     await connectDB();
-    app.listen(PORT, () => {
+    const httpServer = http.createServer(app);
+    initSocket(httpServer);
+    httpServer.listen(PORT, () => {
       console.log(`CampusHire server running on http://localhost:${PORT}`);
+      startExternalJobsScheduler();
     });
   } catch (error) {
     console.error('Server startup failed:', error.message);

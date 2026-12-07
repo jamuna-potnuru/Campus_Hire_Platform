@@ -6,6 +6,7 @@ const StudentProfile = require('../models/StudentProfile');
 const Interview = require('../models/Interview');
 const { checkEligibility } = require('../utils/eligibilityChecker');
 const { createNotification } = require('../utils/notificationHelper');
+const { emitToRole, emitToUser } = require('../utils/socketManager');
 const { RESUME_DIR } = require('../middleware/uploadMiddleware');
 
 const applyForJob = async (req, res, next) => {
@@ -71,6 +72,9 @@ const applyForJob = async (req, res, next) => {
       type: 'application',
       link: `/recruiter/jobs/${job._id}/applicants`,
     });
+
+    emitToUser(job.recruiter, 'applications:updated', { jobId: job._id });
+    emitToRole('admin', 'admin:dashboard-updated', {});
 
     return res.status(201).json({
       success: true,
@@ -206,6 +210,11 @@ const updateApplicationStatus = async (req, res, next) => {
       message: `Your application for "${application.job.title}" at ${application.job.company?.name || 'the company'} is now "${status}".`,
       type: 'status_update',
       link: '/student/applications',
+    });
+
+    emitToUser(application.student, 'applications:updated', {
+      applicationId: application._id,
+      status,
     });
 
     return res.status(200).json({

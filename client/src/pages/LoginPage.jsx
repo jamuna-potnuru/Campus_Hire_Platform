@@ -114,11 +114,14 @@ const LoginPage = () => {
           </button>
         </form>
 
-        <p style={{ textAlign: 'center', marginTop: '1.35rem', marginBottom: 0, fontSize: '0.9rem', color: 'var(--slate-600)' }}>
+        <p style={{ textAlign: 'center', marginTop: '1.35rem', marginBottom: '0.65rem', fontSize: '0.9rem', color: 'var(--slate-600)' }}>
           Don&apos;t have an account?{' '}
           <Link to="/register" style={{ color: 'var(--blue-600)', fontWeight: 600 }}>
             Create an account
           </Link>
+        </p>
+        <p style={{ textAlign: 'center', margin: 0, fontSize: '0.8rem', color: 'var(--slate-500)' }}>
+          Placement Admins sign in on this page with provisioned admin credentials.
         </p>
       </div>
     </div>

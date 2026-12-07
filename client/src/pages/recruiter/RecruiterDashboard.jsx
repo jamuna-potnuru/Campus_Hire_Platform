@@ -1,31 +1,45 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Loader from '../../components/Loader';
 import StatusBadge from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { useSocket } from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 import { formatDate } from '../../utils/constants';
 
 const RecruiterDashboard = () => {
   const { user } = useAuth();
+  const { socket } = useSocket();
   const { showToast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const loadDashboard = async () => {
-      try {
-        const res = await api.get('/company/dashboard');
-        setData(res.data);
-      } catch (error) {
-        showToast(error.response?.data?.message || 'Failed to load recruiter dashboard.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadDashboard();
+  const loadDashboard = useCallback(async () => {
+    try {
+      const res = await api.get('/company/dashboard');
+      setData(res.data);
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Failed to load recruiter dashboard.', 'error');
+    } finally {
+      setLoading(false);
+    }
   }, [showToast]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const handleRefresh = () => loadDashboard();
+    socket.on('recruiter:jobs-updated', handleRefresh);
+    socket.on('applications:updated', handleRefresh);
+    return () => {
+      socket.off('recruiter:jobs-updated', handleRefresh);
+      socket.off('applications:updated', handleRefresh);
+    };
+  }, [socket, loadDashboard]);
 
   if (loading) return <Loader text="Loading recruiter dashboard..." />;
 

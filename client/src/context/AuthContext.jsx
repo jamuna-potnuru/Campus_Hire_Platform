@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import api from '../services/api';
 
 const AuthContext = createContext(null);
+const TOKEN_KEY = 'campushire_token';
+const USER_KEY = 'campushire_user';
 
 export const getDashboardPathByRole = (role) => {
   switch (role) {
@@ -19,7 +21,10 @@ export const getDashboardPathByRole = (role) => {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     try {
-      const stored = localStorage.getItem('campushire_user');
+      // Remove legacy shared localStorage keys to prevent cross-tab role/token collisions
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      const stored = sessionStorage.getItem(USER_KEY);
       return stored ? JSON.parse(stored) : null;
     } catch {
       return null;
@@ -28,20 +33,22 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   const persistAuth = useCallback((token, userData) => {
-    localStorage.setItem('campushire_token', token);
-    localStorage.setItem('campushire_user', JSON.stringify(userData));
+    sessionStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.setItem(USER_KEY, JSON.stringify(userData));
     setUser(userData);
   }, []);
 
   const clearAuth = useCallback(() => {
-    localStorage.removeItem('campushire_token');
-    localStorage.removeItem('campushire_user');
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
     setUser(null);
   }, []);
 
   useEffect(() => {
     const verifySession = async () => {
-      const token = localStorage.getItem('campushire_token');
+      const token = sessionStorage.getItem(TOKEN_KEY);
       if (!token) {
         setLoading(false);
         return;
@@ -50,7 +57,7 @@ export const AuthProvider = ({ children }) => {
       try {
         const { data } = await api.get('/auth/me');
         if (data?.user) {
-          localStorage.setItem('campushire_user', JSON.stringify(data.user));
+          sessionStorage.setItem(USER_KEY, JSON.stringify(data.user));
           setUser(data.user);
         } else {
           clearAuth();

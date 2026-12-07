@@ -6,6 +6,8 @@ const Interview = require('../models/Interview');
 const User = require('../models/User');
 const { checkEligibility } = require('../utils/eligibilityChecker');
 const { createNotification } = require('../utils/notificationHelper');
+const { emitToRole } = require('../utils/socketManager');
+const { syncExternalJobs } = require('../services/externalJobsService');
 
 const parseArrayField = (val, asNumber = false) => {
   const arr = Array.isArray(val)
@@ -49,6 +51,38 @@ const createJob = async (req, res, next) => {
       });
     }
 
+    const parsedDeadline = new Date(deadline);
+    if (Number.isNaN(parsedDeadline.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid application deadline date.',
+      });
+    }
+
+    const parsedMinCgpa = minCgpa !== undefined ? Number(minCgpa) : 0;
+    if (Number.isNaN(parsedMinCgpa) || parsedMinCgpa < 0 || parsedMinCgpa > 10) {
+      return res.status(400).json({
+        success: false,
+        message: 'Minimum CGPA must be between 0 and 10.',
+      });
+    }
+
+    const parsedMaxBacklogs = maxBacklogs !== undefined ? Number(maxBacklogs) : 0;
+    if (Number.isNaN(parsedMaxBacklogs) || parsedMaxBacklogs < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Maximum allowed backlogs cannot be negative.',
+      });
+    }
+
+    const parsedOpenings = openings !== undefined ? Number(openings) : 1;
+    if (Number.isNaN(parsedOpenings) || parsedOpenings < 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'Number of openings must be at least 1.',
+      });
+    }
+
     const job = await Job.create({
       recruiter: req.user._id,
       company: company._id,
@@ -58,12 +92,12 @@ const createJob = async (req, res, next) => {
       location: String(location).trim(),
       jobType: jobType || 'Full-time',
       salary: String(salary).trim(),
-      minCgpa: minCgpa !== undefined ? Number(minCgpa) : 0,
+      minCgpa: parsedMinCgpa,
       eligibleBranches: parseArrayField(eligibleBranches),
       eligibleGraduationYears: parseArrayField(eligibleGraduationYears, true),
-      maxBacklogs: maxBacklogs !== undefined ? Number(maxBacklogs) : 0,
-      openings: openings !== undefined ? Number(openings) : 1,
-      deadline: new Date(deadline),
+      maxBacklogs: parsedMaxBacklogs,
+      openings: parsedOpenings,
+      deadline: parsedDeadline,
       approvalStatus: 'pending',
     });
 
@@ -81,6 +115,8 @@ const createJob = async (req, res, next) => {
     );
 
     const populated = await Job.findById(job._id).populate('company', 'name industry location');
+
+    emitToRole('admin', 'admin:jobs-updated', { action: 'created', jobId: job._id });
 
     return res.status(201).json({
       success: true,
@@ -326,6 +362,11 @@ const updateJob = async (req, res, next) => {
     await job.save();
     const populated = await Job.findById(job._id).populate('company', 'name location');
 
+    emitToRole('admin', 'admin:jobs-updated', { action: 'updated', jobId: job._id });
+    if (job.approvalStatus === 'approved') {
+      emitToRole('student', 'jobs:updated', { action: 'updated', jobId: job._id });
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Job posting updated successfully.',
@@ -359,6 +400,9 @@ const deleteJob = async (req, res, next) => {
       Job.findByIdAndDelete(job._id),
     ]);
 
+    emitToRole('student', 'jobs:updated', { action: 'deleted', jobId: req.params.id });
+    emitToRole('admin', 'admin:jobs-updated', { action: 'deleted', jobId: req.params.id });
+
     return res.status(200).json({
       success: true,
       message: 'Job posting deleted successfully.',
@@ -368,9 +412,60 @@ const deleteJob = async (req, res, next) => {
   }
 };
 
+const getExternalJobs = async (req, res, next) => {
+  try {
+    const {
+      search = '',
+      company = '',
+      location = '',
+      jobType = '',
+      refresh = '',
+    } = req.query;
+
+    const data = await syncExternalJobs({ force: refresh === 'true' });
+    let list = data.jobs || [];
+
+    if (company.trim() && company.trim().toLowerCase() !== 'all') {
+      const compTerm = company.trim().toLowerCase();
+      list = list.filter((j) => j.companyName.toLowerCase().includes(compTerm));
+    }
+
+    if (location.trim()) {
+      const locTerm = location.trim().toLowerCase();
+      list = list.filter((j) => (j.location || '').toLowerCase().includes(locTerm));
+    }
+
+    if (jobType.trim()) {
+      list = list.filter((j) => j.jobType === jobType.trim());
+    }
+
+    if (search.trim()) {
+      const term = search.trim().toLowerCase();
+      list = list.filter(
+        (j) =>
+          j.title.toLowerCase().includes(term) ||
+          j.companyName.toLowerCase().includes(term) ||
+          (j.location || '').toLowerCase().includes(term) ||
+          (j.skills || []).some((s) => s.toLowerCase().includes(term))
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      count: list.length,
+      lastSyncedAt: data.lastSyncedAt,
+      sources: data.sources,
+      jobs: list,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   createJob,
   getJobs,
+  getExternalJobs,
   getRecruiterJobs,
   getJobById,
   checkJobEligibility,
